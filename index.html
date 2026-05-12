@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TON Miner Bot</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    :root {
+      --ton-blue: #1a73e8;
+      --ton-blue-light: #e3f0ff;
+      --ton-green: #16a34a;
+      --bg: #f0f4f8;
+      --card: #ffffff;
+      --text: #0a2540;
+      --text-muted: #64748b;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1621;
+        --card: #1c2733;
+        --text: #e8edf2;
+        --text-muted: #8899a6;
+        --ton-blue-light: #1a2a40;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--tg-theme-bg-color, var(--bg));
+      color: var(--tg-theme-text-color, var(--text));
+      min-height: 100vh;
+      padding-bottom: 2rem;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: var(--tg-theme-bg-color, var(--card));
+      padding: 16px 16px 12px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.08);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-row { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--ton-blue);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 18px;
+    }
+    .bot-name { font-size: 15px; font-weight: 600; }
+    .bot-sub  { font-size: 11px; color: var(--text-muted); }
+    .online-dot {
+      margin-left: auto; font-size: 11px; color: var(--ton-green); font-weight: 500;
+    }
+
+    /* ── Balance cards ── */
+    .balance-row { display: flex; gap: 8px; padding: 14px 14px 0; }
+    .bal-card {
+      flex: 1; background: var(--card);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+    .bal-label { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+    .bal-val { font-size: 18px; font-weight: 600; color: var(--ton-blue); }
+    .bal-val.green { color: var(--ton-green); }
+
+    /* ── Nav tabs ── */
+    .nav {
+      display: flex; gap: 6px; padding: 12px 14px 0; overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav-btn {
+      flex-shrink: 0; padding: 7px 14px; border-radius: 20px;
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      background: var(--card); border: 0.5px solid rgba(0,0,0,0.1);
+      color: var(--text-muted); transition: all 0.15s;
+    }
+    .nav-btn.active { background: var(--ton-blue); color: #fff; border-color: var(--ton-blue); }
+
+    /* ── Sections ── */
+    .section { display: none; padding: 14px; flex-direction: column; gap: 10px; }
+    .section.visible { display: flex; }
+    .section-title { font-size: 12px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 0; }
+
+    /* ── Miner cards ── */
+    .miner-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .miner-card:hover { border-color: var(--ton-blue); }
+    .miner-card.selected { border-color: var(--ton-blue); background: var(--ton-blue-light); }
+    .miner-icon { font-size: 28px; width: 44px; text-align: center; flex-shrink: 0; }
+    .miner-info { flex: 1; }
+    .miner-badge {
+      display: inline-block; font-size: 10px; font-weight: 600;
+      background: var(--ton-blue-light); color: var(--ton-blue);
+      border-radius: 4px; padding: 1px 7px; margin-bottom: 3px;
+    }
+    .miner-name { font-size: 14px; font-weight: 600; }
+    .miner-desc { font-size: 11.5px; color: var(--text-muted); }
+    .miner-right { text-align: right; }
+    .miner-price { font-size: 14px; font-weight: 600; }
+    .miner-yield { font-size: 11.5px; color: var(--ton-green); font-weight: 500; margin-top: 2px; }
+
+    /* ── Buy button ── */
+    .buy-wrap { padding: 0 14px; }
+    .buy-btn {
+      width: 100%; padding: 14px;
+      background: var(--ton-blue); color: #fff;
+      border: none; border-radius: var(--radius);
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .buy-btn:active { transform: scale(0.98); opacity: 0.9; }
+    .buy-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Wallet cards ── */
+    .info-card {
+      background: var(--card); border-radius: var(--radius);
+      padding: 14px; border: 0.5px solid rgba(0,0,0,0.08);
+    }
+    .info-card-title {
+      font-size: 13px; font-weight: 600; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 6px; color: var(--text);
+    }
+    .info-card-text { font-size: 13px; color: var(--text-muted); line-height: 1.65; }
+    .ton-addr {
+      font-family: monospace; font-size: 11px;
+      background: rgba(0,0,0,0.04); padding: 8px 10px;
+      border-radius: 8px; color: var(--ton-blue);
+      margin-top: 8px; word-break: break-all;
+      border: 0.5px solid rgba(0,0,0,0.07);
+    }
+    .copy-btn {
+      width: 100%; margin-top: 8px; padding: 10px;
+      background: transparent; border: 0.5px solid var(--ton-blue);
+      color: var(--ton-blue); border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .withdraw-row { display: flex; gap: 8px; margin-top: 10px; }
+    .withdraw-row input {
+      flex: 1; padding: 10px 12px; border-radius: var(--radius-sm);
+      border: 0.5px solid rgba(0,0,0,0.12);
+      background: var(--bg); color: var(--text); font-size: 13px;
+    }
+    .withdraw-row button {
+      padding: 10px 16px; background: var(--ton-blue); color: #fff;
+      border: none; border-radius: var(--radius-sm); font-size: 13px;
+      font-weight: 600; cursor: pointer;
+    }
+
+    /* ── Referral ── */
+    .ref-link-box {
+      font-family: monospace; font-size: 12px;
+      background: rgba(0,0,0,0.04); padding: 10px 12px;
+      border-radius: 8px; color: var(--ton-blue); word-break: break-all;
+      border: 0.5px solid rgba(0,0,0,0.07); margin: 8px 0 12px;
+    }
+    .ref-levels { display: flex; flex-direction: column; gap: 8px; }
+    .ref-lvl-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px;
+    }
+    .ref-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      flex-shrink: 0; margin-right: 8px;
+    }
+    .ref-name { display: flex; align-items: center; color: var(--text-muted); }
+    .ref-pct { font-weight: 600; }
+    .ref-counters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .ref-counter {
+      background: rgba(0,0,0,0.03); border-radius: var(--radius-sm);
+      padding: 10px 12px; border: 0.5px solid rgba(0,0,0,0.07);
+    }
+    .ref-counter-label { font-size: 11px; color: var(--text-muted); }
+    .ref-counter-val { font-size: 20px; font-weight: 600; }
+    .share-btn {
+      width: 100%; margin-top: 10px; padding: 11px;
+      background: transparent; border: 0.5px solid var(--ton-blue);
+      color: var(--ton-blue); border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+
+    /* ── Stats ── */
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card {
+      background: var(--card); border-radius: var(--radius-sm);
+      padding: 12px; border: 0.5px solid rgba(0,0,0,0.08);
+    }
+    .stat-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .stat-val { font-size: 19px; font-weight: 600; }
+    .stat-val.blue { color: var(--ton-blue); }
+    .stat-val.green { color: var(--ton-green); }
+    .empty-hint { font-size: 13px; color: var(--text-muted); text-align: center; padding: 20px 0; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #0a2540; color: #fff; padding: 10px 20px;
+      border-radius: 24px; font-size: 13px; font-weight: 500;
+      opacity: 0; transition: all 0.25s; pointer-events: none; white-space: nowrap; z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<div class="header">
+  <div class="header-row">
+    <div class="avatar"><i class="fa-solid fa-bolt"></i></div>
+    <div>
+      <div class="bot-name">TON Miner Bot</div>
+      <div class="bot-sub">The Open Network · 24/7</div>
+    </div>
+    <div class="online-dot">● Online</div>
+  </div>
+
+  <div class="balance-row">
+    <div class="bal-card">
+      <div class="bal-label">Баланс</div>
+      <div class="bal-val" id="balance-display">0.00 TON</div>
+    </div>
+    <div class="bal-card">
+      <div class="bal-label">Доход / день</div>
+      <div class="bal-val green" id="income-display">0.00 TON</div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <div class="nav-btn active" onclick="showSection('miners', this)">⛏ Майнеры</div>
+    <div class="nav-btn" onclick="showSection('wallet', this)">💳 Кошелёк</div>
+    <div class="nav-btn" onclick="showSection('refs', this)">👥 Партнёры</div>
+    <div class="nav-btn" onclick="showSection('stats', this)">📊 Кабинет</div>
+  </nav>
+</div>
+
+<!-- ── Miners section ── -->
+<div class="section visible" id="sec-miners">
+  <p class="section-title">Выберите майнер</p>
+
+  <div class="miner-card" onclick="selectMiner(this, 1, 'Micro Miner', 5, 0.5)">
+    <div class="miner-icon">💎</div>
+    <div class="miner-info">
+      <div class="miner-badge">LVL 1</div>
+      <div class="miner-name">Micro Miner</div>
+      <div class="miner-desc">Стартовый уровень</div>
+    </div>
+    <div class="miner-right">
+      <div class="miner-price">5 TON</div>
+      <div class="miner-yield">+0.5 TON/день</div>
+    </div>
+  </div>
+
+  <div class="miner-card" onclick="selectMiner(this, 2, 'Medium Rig', 50, 5)">
+    <div class="miner-icon">⚡</div>
+    <div class="miner-info">
+      <div class="miner-badge">LVL 2</div>
+      <div class="miner-name">Medium Rig</div>
+      <div class="miner-desc">Оптимальный выбор</div>
+    </div>
+    <div class="miner-right">
+      <div class="miner-price">50 TON</div>
+      <div class="miner-yield">+5 TON/день</div>
+    </div>
+  </div>
+
+  <div class="miner-card" onclick="selectMiner(this, 3, 'Heavy Farm', 100, 10)">
+    <div class="miner-icon">🔥</div>
+    <div class="miner-info">
+      <div class="miner-badge">LVL 3</div>
+      <div class="miner-name">Heavy Farm</div>
+      <div class="miner-desc">Для серьёзных игроков</div>
+    </div>
+    <div class="miner-right">
+      <div class="miner-price">100 TON</div>
+      <div class="miner-yield">+10 TON/день</div>
+    </div>
+  </div>
+
+  <div class="miner-card" onclick="selectMiner(this, 4, 'Whale Station', 500, 50)">
+    <div class="miner-icon">🐋</div>
+    <div class="miner-info">
+      <div class="miner-badge">LVL 4</div>
+      <div class="miner-name">Whale Station</div>
+      <div class="miner-desc">VIP уровень</div>
+    </div>
+    <div class="miner-right">
+      <div class="miner-price">500 TON</div>
+      <div class="miner-yield">+50 TON/день</div>
+    </div>
+  </div>
+</div>
+
+<div class="buy-wrap" id="buy-wrap" style="display:none; padding-top: 4px;">
+  <button class="buy-btn" id="buy-btn" onclick="sendDataToBot()">
+    <i class="fa-solid fa-cart-shopping"></i>
+    <span id="buy-btn-text">Купить майнер</span>
+  </button>
+</div>
+
+<!-- ── Wallet section ── -->
+<div class="section" id="sec-wallet">
+  <p class="section-title">Финансы</p>
+
+  <div class="info-card">
+    <div class="info-card-title"><i class="fa-solid fa-download" style="color:var(--ton-blue)"></i> Пополнить баланс</div>
+    <div class="info-card-text">
+      Для пополнения отправьте нужную сумму на адрес ниже.<br>
+      Сеть: <strong>TON</strong>. Зачисление после 1 подтверждения.
+    </div>
+    <div class="ton-addr" id="ton-addr">UQBvE3...xK9mTON_ADDRESS_HERE...3rP1</div>
+    <button class="copy-btn" onclick="copyAddr()">
+      <i class="fa-regular fa-copy"></i> Скопировать адрес
+    </button>
+  </div>
+
+  <div class="info-card">
+    <div class="info-card-title"><i class="fa-solid fa-upload" style="color:var(--ton-blue)"></i> Вывод средств</div>
+    <div class="info-card-text">Минимальный вывод: <strong>1 TON</strong>. Выплата на ваш TON-кошелёк в течение 24 ч.</div>
+    <div class="withdraw-row">
+      <input type="number" id="withdraw-amount" placeholder="Сумма в TON" min="1" step="0.01" />
+      <button onclick="requestWithdraw()">Вывести</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Referrals section ── -->
+<div class="section" id="sec-refs">
+  <p class="section-title">Партнёрская программа</p>
+
+  <div class="info-card">
+    <div class="info-card-text" style="margin-bottom:4px;">Приглашай друзей и зарабатывай с каждого их депозита — до 4 уровней.</div>
+    <div class="ref-link-box" id="ref-link">https://t.me/TONMinerBot?start=ref_USER123</div>
+
+    <div class="ref-levels">
+      <div class="ref-lvl-row">
+        <div class="ref-name"><div class="ref-dot" style="background:#1a73e8"></div>Уровень 1</div>
+        <div class="ref-pct">10% от депозита</div>
+      </div>
+      <div class="ref-lvl-row">
+        <div class="ref-name"><div class="ref-dot" style="background:#3b82f6"></div>Уровень 2</div>
+        <div class="ref-pct">5% от депозита</div>
+      </div>
+      <div class="ref-lvl-row">
+        <div class="ref-name"><div class="ref-dot" style="background:#93c5fd"></div>Уровень 3</div>
+        <div class="ref-pct">3% от депозита</div>
+      </div>
+      <div class="ref-lvl-row">
+        <div class="ref-name"><div class="ref-dot" style="background:#dbeafe"></div>Уровень 4</div>
+        <div class="ref-pct">1% от депозита</div>
+      </div>
+    </div>
+
+    <div class="ref-counters">
+      <div class="ref-counter">
+        <div class="ref-counter-label">Рефералов</div>
+        <div class="ref-counter-val">0</div>
+      </div>
+      <div class="ref-counter">
+        <div class="ref-counter-label">Заработано</div>
+        <div class="ref-counter-val" style="color:var(--ton-green)">0 TON</div>
+      </div>
+    </div>
+    <button class="share-btn" onclick="shareRef()">
+      <i class="fa-solid fa-share-nodes"></i> Поделиться ссылкой
+    </button>
+  </div>
+</div>
+
+<!-- ── Stats section ── -->
+<div class="section" id="sec-stats">
+  <p class="section-title">Мой кабинет</p>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">Баланс</div>
+      <div class="stat-val blue" id="stat-balance">0.00 TON</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Всего заработано</div>
+      <div class="stat-val green">0.00 TON</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Активных майнеров</div>
+      <div class="stat-val" id="stat-miners">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Доход / день</div>
+      <div class="stat-val green" id="stat-income">0.00 TON</div>
+    </div>
+  </div>
+
+  <div class="info-card">
+    <div class="info-card-title"><i class="fa-solid fa-clock-rotate-left" style="color:var(--ton-blue)"></i> История транзакций</div>
+    <p class="empty-hint">Транзакций пока нет.<br>Купите майнер, чтобы начать.</p>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Telegram Web App init ──────────────────────────────────────────
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+
+  // Apply Telegram theme colors
+  document.documentElement.style.setProperty('--bg', tg.themeParams.bg_color || '#f0f4f8');
+
+  // ── State ─────────────────────────────────────────────────────────
+  let selectedMiner = null; // { lvl, name, price, yield }
+
+  // ── Navigation ────────────────────────────────────────────────────
+  function showSection(id, btn) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('visible'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('sec-' + id).classList.add('visible');
+    btn.classList.add('active');
+
+    // Show buy button only in miners section
+    document.getElementById('buy-wrap').style.display =
+      (id === 'miners' && selectedMiner) ? 'block' : 'none';
+  }
+
+  // ── Miner selection ───────────────────────────────────────────────
+  function selectMiner(el, lvl, name, price, dailyYield) {
+    document.querySelectorAll('.miner-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+
+    selectedMiner = { lvl, name, price, yield: dailyYield };
+    document.getElementById('buy-btn-text').textContent =
+      `Купить ${name} — ${price} TON`;
+    document.getElementById('buy-wrap').style.display = 'block';
+  }
+
+  // ── Send data to bot ───────────────────────────────────────────────
+  // Called when user taps "Buy" — sends JSON string to bot via tg.sendData()
+  function sendDataToBot() {
+    if (!selectedMiner) return;
+
+    const payload = JSON.stringify({
+      action: 'buy',
+      miner_id: selectedMiner.lvl,
+      miner_name: selectedMiner.name,
+      price: selectedMiner.price
+    });
+
+    // tg.sendData() triggers web_app_data update on the bot side, then closes the WebApp
+    tg.sendData(payload);
+    // tg.close() is called automatically after sendData in most clients,
+    // but we call it explicitly for reliability:
+    tg.close();
+  }
+
+  // ── Withdraw ──────────────────────────────────────────────────────
+  function requestWithdraw() {
+    const amount = parseFloat(document.getElementById('withdraw-amount').value);
+    if (!amount || amount < 1) {
+      showToast('Минимальный вывод — 1 TON');
+      return;
+    }
+    const payload = JSON.stringify({ action: 'withdraw', amount });
+    tg.sendData(payload);
+    tg.close();
+  }
+
+  // ── Copy address ─────────────────────────────────────────────────
+  function copyAddr() {
+    const addr = document.getElementById('ton-addr').textContent;
+    navigator.clipboard.writeText(addr).then(() => showToast('Адрес скопирован!'));
+  }
+
+  // ── Share referral link ───────────────────────────────────────────
+  function shareRef() {
+    const link = document.getElementById('ref-link').textContent;
+    if (navigator.share) {
+      navigator.share({ title: 'TON Miner Bot', url: link });
+    } else {
+      navigator.clipboard.writeText(link).then(() => showToast('Ссылка скопирована!'));
+    }
+  }
+
+  // ── Toast helper ─────────────────────────────────────────────────
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // ── tg.MainButton (optional Telegram native button) ───────────────
+  // Uncomment if you want the native Telegram main button instead of HTML button:
+  // tg.MainButton.text = 'Купить майнер';
+  // tg.MainButton.onClick(sendDataToBot);
+  // tg.MainButton.show();
+</script>
+</body>
+</html>
